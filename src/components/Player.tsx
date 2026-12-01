@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Hls from 'hls.js';
 import type { PlayItem } from '../types';
 import { Icon } from './Icon';
@@ -9,6 +9,83 @@ type PlayerProps = {
   startIndex: number;
   onClose: () => void;
 };
+
+type AspectPreset = 'auto' | '16:9' | '4:3' | '21:9' | '9:16' | 'fill' | 'stretch';
+type Rotation = 0 | 90 | 180 | 270;
+
+const ASPECT_STORAGE_KEY = 'novatv.aspect';
+
+const ASPECT_OPTIONS: Array<{ id: AspectPreset; label: string; ratio?: number }> = [
+  { id: 'auto', label: 'Auto' },
+  { id: '16:9', label: '16:9', ratio: 16 / 9 },
+  { id: '4:3', label: '4:3', ratio: 4 / 3 },
+  { id: '21:9', label: '21:9', ratio: 21 / 9 },
+  { id: '9:16', label: '9:16', ratio: 9 / 16 },
+  { id: 'fill', label: 'Fill' },
+  { id: 'stretch', label: 'Stretch' },
+];
+
+function loadAspect(): AspectPreset {
+  try {
+    const saved = localStorage.getItem(ASPECT_STORAGE_KEY);
+    if (ASPECT_OPTIONS.some((option) => option.id === saved)) {
+      return saved as AspectPreset;
+    }
+  } catch {
+    /* storage can be unavailable on locked-down TV browsers */
+  }
+  return 'auto';
+}
+
+function saveAspect(aspect: AspectPreset) {
+  try {
+    localStorage.setItem(ASPECT_STORAGE_KEY, aspect);
+  } catch {
+    /* storage can be unavailable on locked-down TV browsers */
+  }
+}
+
+function computeStageLayout(
+  bounds: { width: number; height: number },
+  aspect: AspectPreset,
+  rotation: Rotation,
+): { stageStyle: CSSProperties; videoStyle: CSSProperties } {
+  const isQuarterTurn = rotation === 90 || rotation === 270;
+  const availW = Math.max(1, isQuarterTurn ? bounds.height : bounds.width);
+  const availH = Math.max(1, isQuarterTurn ? bounds.width : bounds.height);
+  const option = ASPECT_OPTIONS.find((item) => item.id === aspect);
+
+  let width = availW;
+  let height = availH;
+  let objectFit: CSSProperties['objectFit'] = 'contain';
+
+  if (option?.ratio) {
+    const targetRatio = option.ratio;
+    if (availW / availH > targetRatio) {
+      height = availH;
+      width = availH * targetRatio;
+    } else {
+      width = availW;
+      height = availW / targetRatio;
+    }
+    objectFit = 'fill';
+  } else if (aspect === 'fill') {
+    objectFit = 'cover';
+  } else if (aspect === 'stretch') {
+    objectFit = 'fill';
+  }
+
+  return {
+    stageStyle: {
+      width: `${Math.round(width)}px`,
+      height: `${Math.round(height)}px`,
+      transform: rotation === 0 ? undefined : `rotate(${rotation}deg)`,
+    },
+    videoStyle: {
+      objectFit,
+    },
+  };
+}
 
 export function Player({ items, startIndex, onClose }: PlayerProps) {
   const [index, setIndex] = useState(startIndex);
@@ -30,11 +107,21 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
   const [controls, setControls] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [slow, setSlow] = useState(false);
+  const [aspect, setAspect] = useState<AspectPreset>(loadAspect);
+  const [rotation, setRotation] = useState<Rotation>(0);
+  const [orientationOpen, setOrientationOpen] = useState(false);
+  const [bounds, setBounds] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
 
   const bump = useCallback(() => {
     setControls(true);
     if (hideTimer.current) window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => setControls(false), 3500);
+    hideTimer.current = window.setTimeout(() => {
+      setControls(false);
+      setOrientationOpen(false);
+    }, 4500);
   }, []);
 
   const close = useCallback(() => {
@@ -43,6 +130,28 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
     }
     onClose();
   }, [onClose]);
+
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+
+    const update = () => {
+      setBounds({
+        width: shell.clientWidth || window.innerWidth,
+        height: shell.clientHeight || window.innerHeight,
+      });
+    };
+
+    update();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    observer?.observe(shell);
+    window.addEventListener('resize', update);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   useEffect(() => {
     bump();
@@ -170,6 +279,24 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
     }
   }, []);
 
+  const chooseAspect = useCallback((next: AspectPreset) => {
+    setAspect(next);
+    saveAspect(next);
+  }, []);
+
+  const cycleAspect = useCallback(() => {
+    setAspect((currentAspect) => {
+      const idx = ASPECT_OPTIONS.findIndex((option) => option.id === currentAspect);
+      const next = ASPECT_OPTIONS[(idx + 1) % ASPECT_OPTIONS.length].id;
+      saveAspect(next);
+      return next;
+    });
+  }, []);
+
+  const rotateVideo = useCallback(() => {
+    setRotation((value) => ((value + 90) % 360) as Rotation);
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
@@ -177,7 +304,12 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
 
       if (event.key === 'Escape') {
         event.preventDefault();
-        close();
+        if (orientationOpen) {
+          setOrientationOpen(false);
+          bump();
+        } else {
+          close();
+        }
         return;
       }
       if (onControl) return;
@@ -215,6 +347,14 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
         case 'F':
           toggleFullscreen();
           break;
+        case 'a':
+        case 'A':
+          cycleAspect();
+          break;
+        case 'r':
+        case 'R':
+          rotateVideo();
+          break;
         default:
           break;
       }
@@ -223,33 +363,43 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [bump, close, current.live, duration, step, toggleFullscreen, togglePlay]);
+  }, [bump, close, current.live, cycleAspect, duration, orientationOpen, rotateVideo, step, toggleFullscreen, togglePlay]);
+
+  const { stageStyle, videoStyle } = useMemo(
+    () => computeStageLayout(bounds, aspect, rotation),
+    [aspect, bounds, rotation],
+  );
+
+  const activeAspectLabel = ASPECT_OPTIONS.find((option) => option.id === aspect)?.label ?? 'Auto';
 
   if (!current) return null;
 
   return (
     <div className="player" ref={shellRef} onMouseMove={bump} onTouchStart={bump}>
-      <video
-        ref={videoRef}
-        className="player-video"
-        playsInline
-        autoPlay
-        onPlay={() => {
-          setPlaying(true);
-          setBuffering(false);
-        }}
-        onPause={() => setPlaying(false)}
-        onWaiting={() => setBuffering(true)}
-        onPlaying={() => setBuffering(false)}
-        onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-        onError={() => {
-          if (!current.hls) {
-            setError('This video could not be played. The format may not be supported on this device.');
+      <div className="player-stage" style={stageStyle}>
+        <video
+          ref={videoRef}
+          className="player-video"
+          style={videoStyle}
+          playsInline
+          autoPlay
+          onPlay={() => {
+            setPlaying(true);
             setBuffering(false);
-          }
-        }}
-      />
+          }}
+          onPause={() => setPlaying(false)}
+          onWaiting={() => setBuffering(true)}
+          onPlaying={() => setBuffering(false)}
+          onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+          onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+          onError={() => {
+            if (!current.hls) {
+              setError('This video could not be played. The format may not be supported on this device.');
+              setBuffering(false);
+            }
+          }}
+        />
+      </div>
 
       {needsTap && !error && (
         <button type="button" className="player-tap" onClick={togglePlay} aria-label="Play">
@@ -323,6 +473,37 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
         </div>
 
         <div className="player-bottom">
+          {orientationOpen && (
+            <div className="player-orientations" role="toolbar" aria-label="Video orientation and aspect ratio">
+              {ASPECT_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`orient-pill${aspect === option.id ? ' is-active' : ''}`}
+                  aria-pressed={aspect === option.id}
+                  onClick={() => {
+                    chooseAspect(option.id);
+                    bump();
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`orient-pill${rotation !== 0 ? ' is-active' : ''}`}
+                aria-pressed={rotation !== 0}
+                onClick={() => {
+                  rotateVideo();
+                  bump();
+                }}
+                aria-label={`Rotate video (currently ${rotation} degrees)`}
+              >
+                <Icon name="rotate" size={14} /> {rotation === 0 ? 'Rotate' : `${rotation}°`}
+              </button>
+            </div>
+          )}
+
           {!current.live && (
             <input
               className="seek"
@@ -388,6 +569,21 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              className={`btn btn-ghost player-orient-btn${orientationOpen ? ' is-active' : ''}`}
+              onClick={() => {
+                setOrientationOpen((value) => !value);
+                bump();
+              }}
+              aria-expanded={orientationOpen}
+              aria-label="Video orientation and aspect ratio"
+              title="Change aspect ratio / orientation"
+            >
+              <Icon name="aspect" size={18} />
+              <span>{activeAspectLabel}{rotation ? ` · ${rotation}°` : ''}</span>
+            </button>
 
             <button type="button" className="control-btn" onClick={toggleFullscreen} aria-label="Fullscreen">
               <Icon name="fullscreen" />

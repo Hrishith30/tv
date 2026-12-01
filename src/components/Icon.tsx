@@ -15,7 +15,9 @@ type IconName =
   | 'chevronRight'
   | 'retry'
   | 'list'
-  | 'swap';
+  | 'swap'
+  | 'aspect'
+  | 'rotate';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   live: (
@@ -91,6 +93,18 @@ const PATHS: Record<IconName, React.ReactNode> = {
   swap: (
     <>
       <path d="M7 8h13m0 0-3.5-3.5M20 8l-3.5 3.5M17 16H4m0 0 3.5-3.5M4 16l3.5 3.5" />
+    </>
+  ),
+  aspect: (
+    <>
+      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+      <path d="M6.5 11V9h2.5M17.5 13v2H15" />
+    </>
+  ),
+  rotate: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.35-5.65" />
+      <path d="M20 4v4.5h-4.5" />
     </>
   ),
 };
