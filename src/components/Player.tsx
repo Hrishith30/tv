@@ -94,7 +94,11 @@ export function Player({ items, startIndex, onClose }: PlayerProps) {
             hls.recoverMediaError();
             return;
           }
-          setError('This stream could not be played. It may be offline or blocked by your network.');
+          setError(
+            window.location.protocol === 'https:' && data.type === Hls.ErrorTypes.NETWORK_ERROR
+              ? 'This stream could not be played. If this site is open over HTTPS, plain-HTTP streams are blocked by the browser — open the app over HTTP.'
+              : 'This stream could not be played. It may be offline or blocked by your network.',
+          );
           setBuffering(false);
           hls.destroy();
           hls = null;

@@ -45,7 +45,7 @@ export function Settings({ config, account, connectionError, onSave, onClose }: 
     <div className="overlay modal" role="dialog" aria-modal="true" aria-label="Account settings">
       <form className="modal-card" onSubmit={submit}>
         <div className="modal-head">
-          <h2>Provider settings</h2>
+          <h2>Xtream provider settings</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close settings">
             <Icon name="close" />
           </button>

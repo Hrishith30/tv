@@ -1,6 +1,7 @@
-import type { LoginResponse, Tab } from '../types';
+import type { LoginResponse, SourceMode, Tab } from '../types';
+import { EMBEDDED_PLAYLIST_FILES } from '../m3u';
 import { Icon, type IconName } from './Icon';
-import { cx, formatExpiry } from '../utils';
+import { countLabel, cx, formatExpiry } from '../utils';
 
 const NAV: Array<{ tab: Tab; label: string; icon: IconName }> = [
   { tab: 'live', label: 'Live TV', icon: 'live' },
@@ -9,15 +10,28 @@ const NAV: Array<{ tab: Tab; label: string; icon: IconName }> = [
 ];
 
 type SidebarProps = {
+  source: SourceMode;
+  onToggleSource: () => void;
   tab: Tab;
   onTab: (tab: Tab) => void;
   onSettings: () => void;
   account: LoginResponse | null;
   error: string | null;
   connecting: boolean;
+  m3uInfo: { fileName: string; count: number } | null;
 };
 
-export function Sidebar({ tab, onTab, onSettings, account, error, connecting }: SidebarProps) {
+export function Sidebar({
+  source,
+  onToggleSource,
+  tab,
+  onTab,
+  onSettings,
+  account,
+  error,
+  connecting,
+  m3uInfo,
+}: SidebarProps) {
   const info = account?.user_info;
   const label = account?.user_info.username ?? (connecting ? 'Connecting…' : 'Not signed in');
   const caption = account
@@ -25,6 +39,9 @@ export function Sidebar({ tab, onTab, onSettings, account, error, connecting }: 
     : connecting
       ? 'Contacting server'
       : 'Add credentials';
+
+  const nextSource = source === 'm3u8' ? 'Xtream' : '.m3u8';
+  const currentSource = source === 'm3u8' ? '.m3u8' : 'Xtream';
 
   return (
     <aside className="sidebar">
@@ -36,27 +53,66 @@ export function Sidebar({ tab, onTab, onSettings, account, error, connecting }: 
         </span>
       </div>
 
+      <button
+        type="button"
+        className="source-switch"
+        role="switch"
+        aria-checked={source === 'xtream'}
+        onClick={onToggleSource}
+        title={`Switch to ${nextSource}`}
+        aria-label={`Source: ${currentSource}. Click to switch to ${nextSource}.`}
+      >
+        <span className={cx('source-pill', source === 'm3u8' && 'is-active')}>.m3u8</span>
+        <span className="source-swap" aria-hidden="true">
+          <Icon name="swap" size={14} />
+        </span>
+        <span className={cx('source-pill', source === 'xtream' && 'is-active')}>Xtream</span>
+      </button>
+
       <nav className="nav" aria-label="Sections">
-        {NAV.map((item) => (
+        {source === 'm3u8' ? (
           <button
-            key={item.tab}
             type="button"
-            className={cx('nav-item', tab === item.tab && 'is-active')}
-            aria-current={tab === item.tab ? 'page' : undefined}
-            onClick={() => onTab(item.tab)}
+            className="nav-item is-active"
+            aria-current="page"
+            aria-label="Channels"
+            title="Channels"
           >
-            <Icon name={item.icon} />
-            <span>{item.label}</span>
+            <Icon name="live" />
+            <span>Channels</span>
           </button>
-        ))}
-        <button type="button" className="nav-item" onClick={onSettings}>
+        ) : (
+          NAV.map((item) => (
+            <button
+              key={item.tab}
+              type="button"
+              className={cx('nav-item', tab === item.tab && 'is-active')}
+              aria-current={tab === item.tab ? 'page' : undefined}
+              aria-label={item.label}
+              title={item.label}
+              onClick={() => onTab(item.tab)}
+            >
+              <Icon name={item.icon} />
+              <span>{item.label}</span>
+            </button>
+          ))
+        )}
+        <button type="button" className="nav-item" aria-label="Settings" title="Settings" onClick={onSettings}>
           <Icon name="settings" />
           <span>Settings</span>
         </button>
       </nav>
 
       <div className="sidebar-foot">
-        {error ? (
+        {source === 'm3u8' ? (
+          <div className="account-card">
+            <span className="account-dot" />
+            <div className="account-meta">
+              <strong>{m3uInfo?.fileName || EMBEDDED_PLAYLIST_FILES[0] || '.m3u8'}</strong>
+              <small>{m3uInfo ? countLabel(m3uInfo.count, 'channel') : 'Embedded playlist'}</small>
+            </div>
+          </div>
+        ) : error ? (
           <div className="account-card is-error">
             <span className="account-dot" />
             <div className="account-meta">

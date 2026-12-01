@@ -145,3 +145,5 @@ export type PlayItem = {
 };
 
 export type Tab = 'live' | 'movies' | 'series';
+
+export type SourceMode = 'm3u8' | 'xtream';

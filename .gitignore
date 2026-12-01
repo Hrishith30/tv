@@ -5,4 +5,5 @@ dev.log
 .DS_Store
 *.bin
 *.m3u8
+!saregojo99.m3u8
 seg*.ts

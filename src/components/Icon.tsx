@@ -14,7 +14,8 @@ type IconName =
   | 'chevronLeft'
   | 'chevronRight'
   | 'retry'
-  | 'list';
+  | 'list'
+  | 'swap';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   live: (
@@ -85,6 +86,11 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <circle cx="4.6" cy="6.5" r="1.3" fill="currentColor" stroke="none" />
       <circle cx="4.6" cy="12" r="1.3" fill="currentColor" stroke="none" />
       <circle cx="4.6" cy="17.5" r="1.3" fill="currentColor" stroke="none" />
+    </>
+  ),
+  swap: (
+    <>
+      <path d="M7 8h13m0 0-3.5-3.5M20 8l-3.5 3.5M17 16H4m0 0 3.5-3.5M4 16l3.5 3.5" />
     </>
   ),
 };
